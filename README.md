@@ -55,7 +55,7 @@ Conflicts favor the Dropbox version **only after the previous local version is s
 
 ## Development
 
-The installed plugin has no runtime dependencies. Development source is kept in `src/main.js`; `npm run build` reproducibly creates the release `main.js`.
+The installed plugin has no runtime dependencies. Development source is kept in `src/plugin.js`; `npm run build` reproducibly creates the release `main.js` from a clean checkout.
 
 To run the built-in tests on a development machine with Node.js 18+:
 
