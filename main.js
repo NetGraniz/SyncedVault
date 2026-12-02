@@ -297,7 +297,9 @@ class SyncedVaultPanel extends ItemView {
     const settingsButton = actions.createEl('button', {text:'Settings'});
     settingsButton.addEventListener('click', () => this.plugin.openSettings());
     root.createEl('p', {
-      text:'Sync opens a preview before applying any changes.',
+      text:this.plugin.state.debugMode
+        ? 'Debug mode is enabled: sync opens a preview before applying changes.'
+        : 'Sync applies changes immediately. Enable Debug mode in Settings to preview operations.',
       cls:'synced-vault-note',
     });
   }
@@ -306,12 +308,12 @@ class SyncedVaultPanel extends ItemView {
 class SyncedVault extends Plugin {
   async onload() {
     const loaded = await this.loadData() || {};
-    this.state = Object.assign({appKey:'', refreshToken:'', namespace:'main', syncConfig:false, baseline:{}, remoteSeen:false, deviceId:'', pendingVerifier:'', lastSync:''}, loaded);
+    this.state = Object.assign({appKey:'', refreshToken:'', namespace:'main', syncConfig:false, debugMode:false, baseline:{}, remoteSeen:false, deviceId:'', pendingVerifier:'', lastSync:''}, loaded);
     if (!this.state.deviceId) this.state.deviceId = toHex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
     this.running = false;
     this.registerView(VIEW_TYPE, leaf => new SyncedVaultPanel(leaf, this));
-    this.addRibbonIcon('refresh-cw', 'Synced Vault: Review sync', () => this.sync());
-    this.addCommand({id:'sync', name:'Review and synchronize Dropbox vault', callback:() => this.sync()});
+    this.addRibbonIcon('refresh-cw', 'Synced Vault: Sync now', () => this.sync());
+    this.addCommand({id:'sync', name:'Synchronize Dropbox vault', callback:() => this.sync()});
     this.addCommand({id:'open-panel', name:'Open Synced Vault panel', callback:() => this.openPanel()});
     this.addSettingTab(new SyncedVaultSettings(this.app, this));
     await this.saveData(this.state);
@@ -396,7 +398,7 @@ class SyncedVault extends Plugin {
     const exists = item instanceof TFile || await this.app.vault.adapter.exists(path);
     const currentHash = exists ? await hashBytes(await this.readLocal(path)) : null;
     if (currentHash !== expectedHash) {
-      throw new Error('Local file changed while reviewing sync. No further changes were applied: ' + path);
+      throw new Error('Local file changed during sync. No further changes were applied: ' + path);
     }
   }
   async writeLocal(path, bytes) {
@@ -456,8 +458,10 @@ class SyncedVault extends Plugin {
         new Notice('Synced Vault: already up to date.');
         return;
       }
-      if (!await new PreviewModal(this.app, operations).confirm()) return new Notice('Synced Vault: preview cancelled. No files changed.');
-      new Notice('Synced Vault: applying approved operations…');
+      if (this.state.debugMode && !await new PreviewModal(this.app, operations).confirm()) {
+        return new Notice('Synced Vault: preview cancelled. No files changed.');
+      }
+      new Notice('Synced Vault: applying operations…');
 
       // Phase 1: upload immutable payloads before publishing new manifest.
       const modified = clone(remote.data);
@@ -466,7 +470,7 @@ class SyncedVault extends Plugin {
       for (const op of operations) {
         if (op.type === 'push') {
           const bytes = await this.readLocal(op.path);
-          if (await hashBytes(bytes) !== op.hash) throw new Error('Local file changed after preview: ' + op.path);
+          if (await hashBytes(bytes) !== op.hash) throw new Error('Local file changed during sync: ' + op.path);
           if (bytes.byteLength > MAX_FILE) throw new Error('File exceeds maximum supported size: ' + op.path);
           await client.uploadBlob(op.hash, bytes);
           removeCaseVariantTombstones(modified.entries, op.path);
@@ -493,7 +497,7 @@ class SyncedVault extends Plugin {
         await client.commitManifest(modified, remote.rev);
       } else {
         const now = await client.metadata(client.base + '/manifest.json');
-        if ((now?.rev || null) !== remote.rev) throw new Error('Dropbox state changed after the preview. Nothing was applied locally. Run sync again.');
+        if ((now?.rev || null) !== remote.rev) throw new Error('Dropbox state changed during sync. Nothing was applied locally. Run sync again.');
       }
       // Phase 4: preserve local conflicts BEFORE replacing/removing originals.
       const reserved = new Set([...Object.keys(local), ...Object.keys(modified.entries)]);
@@ -564,7 +568,7 @@ class SyncedVaultSettings extends PluginSettingTab {
   display() {
     const {containerEl} = this; const p = this.plugin; containerEl.empty();
     containerEl.createEl('h2', {text:'Synced Vault — Dropbox'});
-    containerEl.createEl('p', {cls:'synced-vault-note', text:'Back up your vault before syncing. Disable other sync plugins in this vault. All synchronization is manual and previewed before changes are applied.'});
+    containerEl.createEl('p', {cls:'synced-vault-note', text:'Back up your vault before syncing. Disable other sync plugins in this vault. Synchronization is manual; operation previews are available in Debug mode.'});
     new Setting(containerEl).setName('Dropbox App Key').setDesc('Create a scoped App Folder app with files.content.read, files.content.write, and files.metadata.read permissions. Never enter the App Secret.').addText(t => t.setPlaceholder('App Key').setValue(p.state.appKey).onChange(async val => {const next = val.trim(); if (p.state.refreshToken && next !== p.state.appKey) {new Notice('App Key cannot be changed after Dropbox authorization.'); this.display(); return;} p.state.appKey = next; await p.saveData(p.state);}));
     new Setting(containerEl).setName('Vault ID').setDesc('Use the EXACT same ID and Dropbox account on Windows and iPhone. One ID per separate vault.').addText(t => t.setValue(p.state.namespace).onChange(async val => { if (p.state.remoteSeen || Object.keys(p.state.baseline).length) {new Notice('Cannot change Vault ID after syncing.'); return;} p.state.namespace = val.trim(); await p.saveData(p.state);}));
     new Setting(containerEl).setName('Authorize Dropbox').setDesc('Dropbox displays a one-time code; copy it to the next field.').addButton(b => b.setButtonText('Open Dropbox').onClick(async () => {try {await p.authorize();} catch(e) {new Notice(errorText(e));}}));
@@ -578,7 +582,8 @@ class SyncedVaultSettings extends PluginSettingTab {
       this.display();
     }));
     new Setting(containerEl).setName('Sync .obsidian settings').setDesc('OFF by default. If enabled, includes most .obsidian settings and plugins, but excludes workspace layout, this plugin’s credentials, and Remotely Save settings. Enable consistently on both devices.').addToggle(toggle => toggle.setValue(p.state.syncConfig).onChange(async value => {if (Object.keys(p.state.baseline).length) {new Notice('Configuration sync scope cannot be changed after the first sync.'); this.display(); return;} p.state.syncConfig = value; await p.saveData(p.state);}));
-    new Setting(containerEl).setName('Review and sync').setDesc('Never automatically applies deletions; shows a full preview first.').addButton(b => b.setButtonText('Preview sync').setCta().onClick(() => p.sync()));
+    new Setting(containerEl).setName('Debug mode').setDesc('Show the full list of planned operations and require confirmation before every sync. OFF by default.').addToggle(toggle => toggle.setValue(p.state.debugMode).onChange(async value => {p.state.debugMode = value; await p.saveData(p.state); p.refreshPanel(); this.display();}));
+    new Setting(containerEl).setName('Sync now').setDesc(p.state.debugMode ? 'Show the planned operations before applying them.' : 'Synchronize immediately without an extra confirmation.').addButton(b => b.setButtonText(p.state.debugMode ? 'Preview sync' : 'Sync now').setCta().onClick(() => p.sync()));
     containerEl.createEl('p', {cls:'synced-vault-note', text:(p.state.refreshToken ? 'Connected to Dropbox.' : 'Not connected.') + (p.state.lastSync ? ' Last successful sync: ' + new Date(p.state.lastSync).toLocaleString() : '')});
     containerEl.createEl('p', {cls:'synced-vault-note', text:'Limit: 100 MiB per file. Remote deletions use persistent tombstones. Files under .trash and .git are excluded; visible Trash is included.'});
   }

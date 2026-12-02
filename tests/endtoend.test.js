@@ -32,7 +32,8 @@ function engine() {
       return {Plugin, PluginSettingTab, ItemView, Modal, TFile, requestUrl:()=>{throw new Error('unexpected network');}, Setting:class {}, Notice:class {}, normalizePath:p=>p};
     }
   });
-  module.exports.__test.PreviewModal.prototype.confirm = async () => true;
+  let previewCalls = 0;
+  module.exports.__test.PreviewModal.prototype.confirm = async () => {previewCalls++; return true;};
   const state = {rev:null, entries:{}, blobs:new Map(), counter:0};
   const C = module.exports.__test.DropboxClient;
   C.prototype.getManifest = async function() {return {rev:state.rev, data:{version:1, entries:copy(state.entries)}};};
@@ -74,8 +75,21 @@ function engine() {
     await plugin.saveData(plugin.state);
     return plugin;
   }
-  return {state, makeApp, pluginFor, DropboxClient:C};
+  return {state, makeApp, pluginFor, DropboxClient:C, getPreviewCalls:() => previewCalls};
 }
+
+test('preview confirmation is only shown in debug mode', async () => {
+  const {makeApp, pluginFor, getPreviewCalls} = engine();
+  const app = makeApp({'Notes/hello.md':'First'});
+  const plugin = await pluginFor(app);
+  await plugin.sync();
+  assert.equal(getPreviewCalls(), 0);
+
+  app.files.set('Notes/hello.md', enc.encode('Second').buffer);
+  plugin.state.debugMode = true;
+  await plugin.sync();
+  assert.equal(getPreviewCalls(), 1);
+});
 
 test('Windows to iPhone, then Windows deletion, then iPhone removal', async () => {
   const {state, makeApp, pluginFor} = engine();
