@@ -1,24 +1,16 @@
-# Synced Vault 1.0.0
+# Synced Vault 1.0.1
 
-The first stable release of preview-first Dropbox synchronization for Obsidian on Windows and iPhone.
+This maintenance release makes the synchronization preview optional and fixes clean-environment build verification.
 
-## Stable release
+## Changes
 
-- Validated through several weeks of daily use across multiple Windows PCs and iPhones with a real Dropbox account.
-- Covered by automated planning, Dropbox protocol, conflict, deletion, race-protection, panel, and simulated two-device tests.
-- Declares the existing manifest v1 format stable. Future incompatible formats will use an explicit migration.
-- Removes the experimental and early-test labels without changing synchronization behavior or stored data.
-
-## Safety model
-
-- Every synchronization displays a complete preview and requires confirmation.
-- Dropbox manifest writes use revision-based compare-and-swap protection.
-- Concurrent local edits are preserved in `Sync Conflicts/` before the Dropbox version is applied.
-- Downloaded file payloads are verified against their SHA-256 hashes.
-- Persistent deletion tombstones prevent an old offline device from silently restoring a deleted note.
+- Adds a **Debug mode** setting, disabled by default.
+- Synchronizes immediately without an extra confirmation when Debug mode is disabled.
+- Shows the complete operation preview and requires confirmation when Debug mode is enabled.
+- Updates panel and command text to match the selected synchronization behavior.
+- Allows the release build check to validate the prebuilt `main.js` when source files are unavailable.
+- Adds regression coverage for both preview modes.
 
 ## Upgrade notes
 
-No migration or reconnection is required when upgrading from 0.2.3. Continue using the same Dropbox App Key and Vault ID. Do not run another full-vault sync plugin on the same vault at the same time, and keep independent backups of important notes.
-
-Synchronization remains manual and preview-first. The maximum supported individual file size remains 100 MiB.
+No migration or Dropbox reconnection is required when upgrading from 1.0.0. Existing synchronization history, Vault ID, authorization, and conflict protection remain unchanged.

@@ -1,7 +1,7 @@
 {
   "name": "obsidian-synced-vault",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Preview-first Dropbox synchronization for an Obsidian vault",
   "scripts": {
     "build": "node scripts/build.mjs && node --check main.js",
