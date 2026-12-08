@@ -1,77 +1,156 @@
 # Synced Vault
 
-A manual Dropbox sync plugin for Obsidian on Windows and iPhone, with an optional operation preview in Debug mode.
+**Keep your Obsidian vault in sync across devices using your own Dropbox account.**
 
-Synced Vault synchronizes your notes, attachments, images, and the visible `Trash/` folder used by Synced Trash. It saves deletion tombstones in Dropbox so that an out-of-date second device cannot silently restore a deleted note. Concurrent edits are preserved in `Sync Conflicts/` rather than discarded.
+Synced Vault synchronizes notes, images and other attachments between your devices. You choose when to sync, and if a note was edited independently on two devices, the plugin preserves the conflicting local version instead of silently overwriting it.
 
-> **Version 1.0.0 is the first stable release.** It has been used for several weeks across multiple Windows PCs and iPhones in addition to automated Dropbox-protocol and two-device regression tests. Keep independent backups of important notes as you would with any synchronization system.
+Designed for Obsidian on desktop and mobile. Tested on Windows and iOS; Android and other desktop platforms have not been independently verified. Requires Obsidian 1.5.0 or later and a Dropbox account. A paid Obsidian Sync subscription is not required.
 
-## Synced Vault sidebar
+## What you can do
 
-Use the command palette (**Ctrl+P** on Windows) and run **Open Synced Vault panel**. The panel opens in the left sidebar and displays whether Dropbox authorization is stored, the last successful sync time, and buttons for **Sync now** and **Settings**. Drag its tab beside File explorer, Search and Synced Trash to arrange the icons however you like. Obsidian remembers the tab position in its local workspace settings.
+- Synchronize your notes and attachments through Dropbox with a single button.
+- Keep track of the last successful synchronization in the Synced Vault sidebar.
+- Preserve conflicting edits in a separate `Sync Conflicts/` folder.
+- Synchronize deletions without silently bringing back outdated copies of deleted notes.
+- Preview changes before applying them using optional **Debug mode**.
+- Synchronize the shared trash created by [Synced Trash](https://github.com/NetGraniz/SyncedTrash).
 
-**Sync now** synchronizes immediately without an extra confirmation by default. Enable **Debug mode** in Settings to see the full operation preview and confirm it before changes are applied. The Ribbon button and the **Synchronize Dropbox vault** command remain available. **Connected to Dropbox** means a saved authorization token is present, not that a network request has just succeeded.
+> **Sync is manual.** Synced Vault does not run automatic or background synchronization. You need to press **Sync now** on each device when you want to exchange changes.
 
-## Install
+## Installation
 
-Copy **`manifest.json`**, **`main.js`**, and **`styles.css`** from the install archive to:
+1. Open **Settings → Community plugins** in Obsidian and enable community plugins if necessary.
+2. Select **Browse**, search for **Synced Vault**, then select **Install** and **Enable**.
+3. Repeat on each device you want to synchronize.
 
-`<vault>/.obsidian/plugins/synced-vault/`
+[View Synced Vault in the community plugin directory](https://community.obsidian.md/plugins/synced-vault)
 
-Enable the community plugin in **Obsidian → Settings → Community plugins**. Installation must be repeated on **each device**, including iPhone. The plugin uses standard Obsidian APIs, not Node.js or Electron.
+If you prefer manual installation, download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/NetGraniz/SyncedVault/releases/latest), place them in `<vault>/.obsidian/plugins/synced-vault/`, reload Obsidian and enable the plugin.
 
-## Dropbox setup
+## First-time setup
 
-1. Open <https://www.dropbox.com/developers/apps/create> and create a **Scoped access → App folder** app. Create this app **once**; use its same App Key on both devices.
-2. Enable Dropbox permissions **`files.content.read`**, **`files.content.write`**, and **`files.metadata.read`** in the app's Permissions tab. Save the settings. You might need to reauthorize after changing scopes.
-3. In Obsidian, open **Settings → Synced Vault**. Enter the **App Key**, **not** the App Secret.
-4. Keep the same **Vault ID**, e.g. `main`, on your Windows and iPhone Obsidian vaults. Use a unique ID for any unrelated vault.
-5. Click **Open Dropbox**, approve access, and copy the one-time code back into the **Authorization code** field. Click **Connect**. Repeat on iPhone using the same App Key, account, and Vault ID.
-6. Click **Sync now** (or the circular-arrow ribbon icon). `push` uploads, `pull` downloads, `tombstone` records a local deletion, `remove` applies a remote deletion, and `conflict` preserves your local file in `Sync Conflicts/` before applying Dropbox's version. To inspect and confirm the proposed operations first, enable **Debug mode** in Settings.
-7. Run **Sync now** on the other device. Repeat when you want to synchronize changes. Conflict copies are uploaded on the next sync.
+> [!IMPORTANT]
+> Back up your vault before the first sync. Disable other synchronization services or plugins that manage the same vault, including Remotely Save and Obsidian Sync. Set up and synchronize one device at a time.
 
-## Switching from another sync plugin
+### 1. Create a Dropbox app
 
-**Do not run Remotely Save and Synced Vault simultaneously on the same vault.** Disable the previous sync plugin before enabling Synced Vault, make a backup, and let each device finish its first synchronization before continuing on the next one. Synced Vault uses a separate Dropbox App Folder and does not delete Remotely Save's Dropbox data.
+This one-time setup lets Synced Vault access its own folder in your Dropbox without requiring you to give it access to your entire account. No programming is required.
 
-## Design
+1. Sign in to Dropbox and open the [Dropbox App Console](https://www.dropbox.com/developers/apps/create).
+2. Choose **Scoped access**, then **App folder** (not Full Dropbox).
+3. Give the app a name and create it.
+4. Open the **Permissions** tab and enable these three permissions:
+   - `files.content.read`
+   - `files.content.write`
+   - `files.metadata.read`
+5. Save your changes. In the **Settings** tab, find and copy the **App Key**.
 
-For each Vault ID, Dropbox stores a manifest at `/vaults/<id>/manifest.json`, plus immutable, SHA-256-named file payloads in `/vaults/<id>/blobs/`. The manifest records current paths and persistent deletion tombstones. Manifest updates use Dropbox's **revision-based conditional write**; a competing write fails rather than silently replacing another device's state. Each device records its last successfully synchronized hashes inside its local plugin settings, so it can distinguish a new edit from a deletion.
+You only need to create this Dropbox app once. Reuse its App Key on every device connected to the same vault.
 
-Conflicts favor the Dropbox version **only after the previous local version is saved** to `Sync Conflicts/`. The conflict copy can be reviewed and renamed manually. The plugin checks downloaded payloads against their content hashes before writing local files.
+### 2. Connect your first device
 
-## Current limitations (v1.0.0)
+1. Open **Obsidian → Settings → Synced Vault**.
+2. Paste the **App Key** into **Dropbox App Key**. Do not enter the App Secret.
+3. Choose a **Vault ID**, such as `main`. This identifies the vault in Dropbox. Use a different ID for each unrelated vault.
+4. Decide whether to enable **Sync .obsidian settings** before your first sync. Leave it off if you only want to sync notes and attachments.
+5. Select **Open Dropbox** and approve access in your browser.
+6. Copy the one-time authorization code displayed by Dropbox, paste it into **Authorization code** in Obsidian and select **Connect**.
+7. Select **Sync now** and let the synchronization finish successfully. For the first run, you may want to enable **Debug mode** to review proposed changes.
 
-- **Manual synchronization only**. There is no background synchronization or reliable iPhone background scheduling.
-- **100 MiB per file** due to the current single-upload and memory budget. Larger attachments block the sync with an error; no files are intentionally changed. Chunked upload sessions are not yet implemented.
-- The `.obsidian` configuration directory is **excluded by default**. You can opt in **before the first sync** to include most settings and community plugins. Workspace layout, Remotely Save configuration, and Synced Vault's own OAuth credentials and state are always excluded. The setting must be the same on both devices.
-- `.trash`, `.git`, and empty directories are not synchronized. The visible **`Trash/` is synchronized**. All tombstones and immutable blobs remain in Dropbox indefinitely; server-side garbage collection is not implemented.
-- OAuth refresh tokens are stored in Obsidian's local plugin data file. Protect your vault and device backups. Do not commit that file to GitHub.
-- Changing the Dropbox account, App Key, or Vault ID after syncing is **not supported safely**. Make a backup and configure a fresh test vault instead.
-- A local deletion racing with an update on another device resolves to the **newly updated remote note** (no note content is lost). A concurrent edit is saved as a conflict copy.
-- Network interruption after a remote commit but before finishing local application can cause a **subsequent conflict copy**; keep backups and use Debug mode when you need to inspect planned operations.
-- The manifest v1 data format is stable. Future incompatible formats will require an explicit migration rather than silently replacing existing Dropbox state.
-- A file modified during synchronization or while its replacement is being downloaded aborts the local overwrite. Retry the sync to retain both versions.
+### 3. Connect your other devices
 
-## Development
+For a new device, starting with an empty Obsidian vault is the simplest option. If it already contains notes, back them up before connecting; different versions of the same file may create conflict copies.
 
-The installed plugin has no runtime dependencies. Development source is kept in `src/plugin.js`; `npm run build` reproducibly creates the release `main.js` from a clean checkout.
+Install Synced Vault, then repeat the connection steps using the **same Dropbox account, App Key, Vault ID and Sync .obsidian settings option**. You must authorize each device separately. Select **Sync now** and wait for it to finish downloading the vault.
 
-To run the built-in tests on a development machine with Node.js 18+:
+## Everyday use
 
-```sh
-npm ci
-npm test
-```
+Open the Command palette (`Ctrl+P` on Windows) and run **Open Synced Vault panel**. The panel displays your Dropbox authorization status, last successful sync time and buttons for **Sync now** and **Settings**.
 
-`package-lock.json` is committed so that CI can reproduce dependency resolution. The `.github/workflows/release.yml` workflow verifies the version tag, builds and tests the source, generates provenance attestations, and publishes a GitHub Release with a description taken from `RELEASE_NOTES.md` and the three installation files. Push the exact version tag from `manifest.json` **without** a `v` prefix. Let the workflow create the Release; do not create it manually first. GitHub Actions and workflow-token write permissions must be enabled.
+You can also use the circular-arrow ribbon icon or the **Synchronize Dropbox vault** command.
 
-### Why the community scanner flags vault enumeration
+A typical workflow:
 
-The sync engine must list the vault's files to compare changes, detect deletions, and protect conflicting edits. This use of `vault.getFiles()` is intentional; removing it would break full-vault synchronization. `.obsidian`, `.trash`, and other excluded paths are filtered by the plugin's sync rules, and vault contents are sent only to the Dropbox App Folder you authorize. The scanner may continue showing a **Vault Enumeration** recommendation even when the code is functioning as designed.
+1. Sync when you open Obsidian on a device to receive changes from your other devices.
+2. Work on your notes as usual, including while offline.
+3. Sync again when you finish editing and have an internet connection.
+4. On your next device, sync before continuing your work.
 
-Source contributions and bug reports should include the Obsidian version, platform, proposed operations from Debug mode when relevant, and the redacted error message. **Never upload your OAuth code, token, or private notes.**
+Avoid simultaneous syncs and editing the same note on two devices before synchronization. **Connected to Dropbox** means saved authorization exists; it does not guarantee that the internet connection or latest sync succeeded. Check **Last sync** for the last successful run.
 
-## License
+## How synchronization handles your files
 
-MIT — see `LICENSE`.
+| Situation | What Synced Vault does |
+| --- | --- |
+| A note is created or edited on one device | Transfers the change to your other devices on their next sync. |
+| A note is edited differently on two devices | Keeps the Dropbox version at the original path and saves the previous local version in `Sync Conflicts/`. |
+| A note is deleted on one device | Records the deletion and removes the unchanged original from other devices when they sync. |
+| An outdated device still has a deleted note | Does not silently restore it to its original path; where necessary, preserves a separate conflict copy. |
+| A deletion conflicts with a new remote edit | Keeps the newly updated remote note. |
+
+Review conflict copies manually. They are not automatically merged and are uploaded on a subsequent sync. Once you have combined or chosen the content you want, you can remove the unwanted copies.
+
+> [!WARNING]
+> Remote deletions can permanently remove local files. Synced Vault is a synchronization tool, not a backup or a complete version history. For recoverable deletion within Obsidian, consider using Synced Trash alongside it, and keep separate backups regardless.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| **Dropbox App Key** | Connects the plugin to the Dropbox app you created. |
+| **Vault ID** | Identifies your vault in Dropbox. Must match across its devices. |
+| **Authorize Dropbox / Authorization code** | Connects this device to Dropbox. |
+| **Forget saved authorization** | Removes the saved authorization locally while preserving sync history. Useful when reconnecting the same account after revoking access. |
+| **Sync .obsidian settings** | Optionally syncs most Obsidian settings and community plugins. Off by default. Choose before the first sync and use the same setting on every device. |
+| **Debug mode** | Shows planned uploads, downloads, deletions and conflicts, and asks for confirmation before applying changes. Off by default. |
+
+### What gets synchronized?
+
+Notes, images, PDFs and other supported attachments are included. The visible `Trash/` folder and `Sync Conflicts/` are included too.
+
+The hidden `.trash`, `.git` and `.synced-vault` folders and empty directories are not synchronized. Obsidian's configuration folder (`.obsidian` by default) is excluded unless you enable configuration sync before the first synchronization. Workspace layout, Synced Vault's own plugin settings and Remotely Save's plugin settings remain excluded even when that option is enabled.
+
+Some filenames incompatible with Windows are excluded; avoid unsupported characters, reserved names and files that differ only by letter case (such as `Note.md` and `note.md`).
+
+## Switching from another sync service
+
+Make sure your current vault contains the latest versions of your notes and create a backup. Disable the previous sync service on all devices before using Synced Vault. Sync the device with the complete, up-to-date vault first, then connect and sync the remaining devices one at a time.
+
+Synced Vault uses its own Dropbox App Folder. It does not import data directly from Remotely Save's cloud storage or delete that data. Migration starts from the files already present in your local Obsidian vault.
+
+## Using Synced Trash alongside Synced Vault
+
+[Synced Trash](https://github.com/NetGraniz/SyncedTrash) adds a recoverable recycle bin to Obsidian. Synced Vault automatically includes its visible `Trash/` folder in synchronization, so you can delete a note on one device and restore it from another after syncing.
+
+Install Synced Trash on each device where you want to capture deletions. The two plugins work independently; neither is required to use the other.
+
+## Limitations
+
+- **Maximum file size: 100 MiB (approximately 105 MB).** A larger included file stops synchronization with an error. Move oversized files outside the vault or reduce their size before retrying.
+- **Dropbox only.** Other cloud providers are not supported.
+- **Manual sync only.** You must initiate synchronization on each device; there is no background scheduling.
+- **Dropbox storage usage can grow over time.** Old file versions and deletion records are retained in Dropbox. There is currently no automatic remote storage cleanup. Do not manually delete files inside the app's Dropbox folder.
+- **Do not change the Dropbox account, App Key, Vault ID or configuration sync scope after your vault has been synchronized.** To switch to a different setup, back up your data and configure a fresh vault instead.
+- Network failures or edits made while synchronization is running can interrupt the sync. Retry after the connection is stable and you have finished editing. A conflict copy may appear after recovery from an interrupted sync.
+
+## Troubleshooting
+
+**Dropbox authorization fails.** Check the App Key and the three required permissions in the Dropbox App Console. Save the permissions and request a new authorization code if necessary. Use the App Key, not the App Secret.
+
+**My changes are missing on another device.** Check that both devices use the same Dropbox account, App Key and Vault ID. Sync the device containing your latest changes first, then sync the other device. Check the last successful sync time and any error messages.
+
+**I see files in `Sync Conflicts/`.** These are preserved local copies. Open them, compare with the current notes, and merge or keep the versions you need before deleting anything.
+
+**A sync fails or I want to know what it will do.** Enable **Debug mode** in Synced Vault settings. Review the proposed operations and select **Apply changes** if they look correct. In this view, `push` uploads a file, `pull` downloads one, `tombstone` records a deletion, `remove` applies a remote deletion and `conflict` preserves a local version separately.
+
+## Privacy and security
+
+Synced Vault communicates directly with Dropbox using the authorization you grant. Your vault data is stored in the Dropbox App Folder you authorize, not on a separate server operated by the plugin author. The plugin does not add end-to-end encryption to your files.
+
+Dropbox contains internal sync data rather than a normal, browsable copy of your Obsidian folder. Do not edit that data manually. Authorization tokens are stored in the plugin's local data file; protect your vault and device backups, and never publish that file or your authorization codes or tokens.
+
+## Feedback and support
+
+If you encounter a problem or have a feature request, [open an issue on GitHub](https://github.com/NetGraniz/SyncedVault/issues). Include your Obsidian version, plugin version, device and operating system, the steps to reproduce the problem and a redacted error message or Debug mode preview. Never share private notes, Dropbox authorization codes or tokens.
+
+[Release notes](https://github.com/NetGraniz/SyncedVault/releases) · [License](LICENSE) · [Synced Trash](https://github.com/NetGraniz/SyncedTrash)
